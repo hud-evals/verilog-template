@@ -1,0 +1,20 @@
+[
+  {
+    "id": "stream_arb_fifo_repair",
+    "slug": "stream-arb-fifo-repair",
+    "prompt_file": "tasks/stream_arb_fifo_repair/prompt.md",
+    "workdir": "/workdir/stream_arb_fifo_repair",
+    "metadata": {
+      "track": "design",
+      "variant": "repair_debug",
+      "language": "systemverilog",
+      "module": "stream_arb_fifo",
+      "simulator": "verilator",
+      "synthesis": "yosys",
+      "rubric": "tasks/stream_arb_fifo_repair/donotaccess/rubric.json"
+    },
+    "agent_config": {
+      "append_setup_output": false
+    }
+  }
+]

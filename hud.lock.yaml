@@ -1,0 +1,160 @@
+version: '1.3'
+images:
+  local: verilog-template:0.1.0
+  full: verilog-template:0.1.0@sha256:12b8fb2f9f2b0da7e5cbafa0bcc0f8c15c5700cb67d05d620007cedd2902e205
+  pushed: null
+build:
+  generatedAt: 2026-05-14T02:56:05.170808+00:00Z
+  hudVersion: 0.5.41
+  directory: verilog-template
+  version: 0.1.0
+  platform: linux/amd64
+  baseImage: python:3.12-slim
+  sourceHash: a1451a76d14b129d378b1b8d518b272e34e7d96641dcc3f7e14fa0bd41db01c3
+  sourceFiles:
+  - Dockerfile
+  - pyproject.toml
+environment:
+  initializeMs: 1447
+  toolCount: 2
+  internalToolCount: 0
+tools:
+- name: bash
+  description: Execute bash commands in a persistent shell session
+  inputSchema:
+    additionalProperties: false
+    properties:
+      command:
+        anyOf:
+        - type: string
+        - type: 'null'
+        default: null
+      restart:
+        default: false
+        type: boolean
+    type: object
+- name: edit
+  description: View, create, and edit files with undo support
+  inputSchema:
+    additionalProperties: false
+    properties:
+      command:
+        type: string
+      path:
+        type: string
+      file_text:
+        anyOf:
+        - type: string
+        - type: 'null'
+        default: null
+      view_range:
+        anyOf:
+        - items:
+            type: integer
+          type: array
+        - type: 'null'
+        default: null
+      old_str:
+        anyOf:
+        - type: string
+        - type: 'null'
+        default: null
+      new_str:
+        anyOf:
+        - type: string
+        - type: 'null'
+        default: null
+      insert_line:
+        anyOf:
+        - type: integer
+        - type: 'null'
+        default: null
+    required:
+    - command
+    - path
+    type: object
+prompts:
+- name: verilog-template:stream_arb_fifo_repair
+  description: '[Setup] Scenario: stream_arb_fifo_repair'
+  arguments: &id002
+  - name: task_id
+    required: false
+    description: null
+    default: stream_arb_fifo_repair
+    type: string
+  - name: validate_mode
+    required: false
+    description: null
+    default: null
+    inputSchema: &id001
+      anyOf:
+      - type: string
+      - type: 'null'
+  meta:
+    code: "@env.scenario(\"stream_arb_fifo_repair\")\nasync def stream_arb_fifo_repair(\n\
+      \    task_id: str = \"stream_arb_fifo_repair\", validate_mode: str | None =\
+      \ None\n):\n    task_spec = TASK_SPECS_BY_ID[task_id]\n    setup_metadata =\
+      \ setup_stream_arb_fifo_repair(validate_mode=validate_mode)\n    prompt = task_spec.prompt\n\
+      \    if task_spec.append_setup_output:\n        prompt = f\"{prompt}\\n\\nSetup\
+      \ output:\\n{setup_metadata}\"\n\n    answer = yield prompt\n    evaluation\
+      \ = evaluate_stream_arb_fifo_repair()\n    info = dict(evaluation.info or {})\n\
+      \    info[\"setup\"] = setup_metadata\n    info[\"final_answer\"] = None if\
+      \ answer is None else str(answer)\n    evaluation.info = info\n    yield evaluation\n"
+    arguments:
+    - name: task_id
+      required: false
+      default: stream_arb_fifo_repair
+      type: string
+    - name: validate_mode
+      required: false
+      default: null
+      inputSchema: *id001
+    fastmcp:
+      tags: []
+resources:
+- uri: verilog-template:stream_arb_fifo_repair
+  name: stream_arb_fifo_repair
+  description: '[Evaluate] Scenario: stream_arb_fifo_repair'
+  mime_type: application/json
+  meta:
+    code: "@env.scenario(\"stream_arb_fifo_repair\")\nasync def stream_arb_fifo_repair(\n\
+      \    task_id: str = \"stream_arb_fifo_repair\", validate_mode: str | None =\
+      \ None\n):\n    task_spec = TASK_SPECS_BY_ID[task_id]\n    setup_metadata =\
+      \ setup_stream_arb_fifo_repair(validate_mode=validate_mode)\n    prompt = task_spec.prompt\n\
+      \    if task_spec.append_setup_output:\n        prompt = f\"{prompt}\\n\\nSetup\
+      \ output:\\n{setup_metadata}\"\n\n    answer = yield prompt\n    evaluation\
+      \ = evaluate_stream_arb_fifo_repair()\n    info = dict(evaluation.info or {})\n\
+      \    info[\"setup\"] = setup_metadata\n    info[\"final_answer\"] = None if\
+      \ answer is None else str(answer)\n    evaluation.info = info\n    yield evaluation\n"
+    arguments:
+    - name: task_id
+      required: false
+      default: stream_arb_fifo_repair
+      type: string
+    - name: validate_mode
+      required: false
+      default: null
+      inputSchema:
+        anyOf:
+        - type: string
+        - type: 'null'
+    fastmcp:
+      tags: []
+scenarios:
+- id: verilog-template:stream_arb_fifo_repair
+  env: verilog-template
+  name: stream_arb_fifo_repair
+  setup_description: '[Setup] Scenario: stream_arb_fifo_repair'
+  arguments: *id002
+  has_setup_prompt: true
+  has_evaluate_resource: true
+  code: "@env.scenario(\"stream_arb_fifo_repair\")\nasync def stream_arb_fifo_repair(\n\
+    \    task_id: str = \"stream_arb_fifo_repair\", validate_mode: str | None = None\n\
+    ):\n    task_spec = TASK_SPECS_BY_ID[task_id]\n    setup_metadata = setup_stream_arb_fifo_repair(validate_mode=validate_mode)\n\
+    \    prompt = task_spec.prompt\n    if task_spec.append_setup_output:\n      \
+    \  prompt = f\"{prompt}\\n\\nSetup output:\\n{setup_metadata}\"\n\n    answer\
+    \ = yield prompt\n    evaluation = evaluate_stream_arb_fifo_repair()\n    info\
+    \ = dict(evaluation.info or {})\n    info[\"setup\"] = setup_metadata\n    info[\"\
+    final_answer\"] = None if answer is None else str(answer)\n    evaluation.info\
+    \ = info\n    yield evaluation\n"
+  evaluate_description: '[Evaluate] Scenario: stream_arb_fifo_repair'

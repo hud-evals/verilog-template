@@ -1,0 +1,9 @@
+build/
+reports/
+obj_dir/
+*.vcd
+*.fst
+__pycache__/
+.pytest_cache/
+.venv/
+uv.lock

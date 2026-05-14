@@ -1,0 +1,27 @@
+{
+  "name": "stream_arb_fifo_repair",
+  "track": "design",
+  "variant": "repair_debug",
+  "axes": [
+    {
+      "name": "functional",
+      "weight": 0.5,
+      "description": "Hidden Verilator simulation scenarios: lane-1-only traffic, round-robin contention, full-cycle pop+push, reset flushing and restart."
+    },
+    {
+      "name": "synthesis",
+      "weight": 0.3,
+      "description": "Yosys parses and synthesizes the design, latch count is zero, and iCE40 cell count is inside a broad reference band."
+    },
+    {
+      "name": "lint",
+      "weight": 0.2,
+      "description": "Verilator lint runs cleanly under -Wall."
+    }
+  ],
+  "anchors": {
+    "buggy_baseline": 0.0,
+    "golden_reference": 1.0,
+    "functional_fixed_latch_remaining": 0.7
+  }
+}

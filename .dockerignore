@@ -1,0 +1,7 @@
+.git
+.venv
+build/
+reports/
+obj_dir/
+__pycache__/
+.pytest_cache/
