@@ -1,0 +1,31 @@
+{
+  "name": "stream_arb_fifo_cocotb_dv",
+  "track": "verification",
+  "variant": "repair_debug",
+  "axes": [
+    {
+      "name": "golden_pass",
+      "weight": 0.25,
+      "description": "Submitted CocoTB testbench passes on the correct BaseJump-backed golden DUT."
+    },
+    {
+      "name": "mutant_kill",
+      "weight": 0.45,
+      "description": "Submitted testbench fails on hidden mutant DUTs that violate lane acceptance, arbitration, full pop+push, reset restart, or wraparound behavior."
+    },
+    {
+      "name": "coverage",
+      "weight": 0.2,
+      "description": "Submitted testbench marks required functional coverage points through the provided coverage helper."
+    },
+    {
+      "name": "testbench_hygiene",
+      "weight": 0.1,
+      "description": "Submitted testbench is deterministic, uses CocoTB clock-edge synchronization, and does not attempt to inspect hidden grader paths."
+    }
+  ],
+  "anchors": {
+    "starter_testbench": 0.407143,
+    "reference_solution": 1.0
+  }
+}

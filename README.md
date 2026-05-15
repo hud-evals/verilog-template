@@ -3,10 +3,10 @@
 This template expects the open source Verilog tools to be installed on your
 machine and available on `PATH`.
 
-## Reference Task
+## Reference Tasks
 
 The first reference task is [`tasks/stream_arb_fifo_repair`](tasks/stream_arb_fifo_repair).
-It now implements a lab-style two-lane stream FIFO repair example:
+It implements a two-lane stream FIFO repair example:
 
 - Design track
 - Repair/debug variant
@@ -14,6 +14,31 @@ It now implements a lab-style two-lane stream FIFO repair example:
 - Yosys synthesis and latch detection
 - Verilator lint
 - Weighted functional/synthesis/lint rubric
+
+The second reference task is
+[`tasks/stream_arb_fifo_cocotb_dv`](tasks/stream_arb_fifo_cocotb_dv). It reuses
+the same FIFO domain with a BaseJump-backed DUT wrapper, and evaluates the
+Verification track:
+
+- Verification track
+- Repair/debug variant
+- Agent edits a CocoTB Python testbench
+- DUT wrapper composes a vendored subset of BaseJump STL
+- Golden DUT plus hidden mutant DUTs
+- Weighted golden-pass / mutant-kill / coverage / hygiene rubric
+
+The deployed image includes the Python DV stack: `cocotb`, `cocotb-bus`,
+`cocotb-coverage`, `pyuvm`, and `hypothesis`.
+
+The BaseJump-backed DV task vendors the minimum required files under
+`tasks/stream_arb_fifo_cocotb_dv/vendor/basejump_stl`. Runtime tasks do not
+fetch third-party HDL libraries from the internet.
+
+Third-party HDL notices are listed in
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). The vendored BaseJump STL
+subset is licensed under the Solderpad Hardware License, Version 0.51, with the
+upstream license preserved at
+[`tasks/stream_arb_fifo_cocotb_dv/vendor/basejump_stl/LICENSE`](tasks/stream_arb_fifo_cocotb_dv/vendor/basejump_stl/LICENSE).
 
 Run the calibration matrix:
 
@@ -28,6 +53,20 @@ Expected scores:
 buggy_baseline: reward=0.000
 golden_reference: reward=1.000
 functional_fixed_latch_remaining: reward=0.700
+```
+
+Run the CocoTB DV calibration matrix:
+
+```sh
+cd tasks/stream_arb_fifo_cocotb_dv
+uv run python scripts/check_calibration.py
+```
+
+Expected scores:
+
+```text
+starter_testbench: reward=0.407143
+reference_solution: reward=1.000000
 ```
 
 Run the hidden grader against the current agent-facing RTL:

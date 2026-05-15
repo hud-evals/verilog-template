@@ -16,5 +16,23 @@
     "agent_config": {
       "append_setup_output": false
     }
+  },
+  {
+    "id": "stream_arb_fifo_cocotb_dv",
+    "slug": "stream-arb-fifo-cocotb-dv",
+    "prompt_file": "tasks/stream_arb_fifo_cocotb_dv/prompt.md",
+    "workdir": "/workdir/stream_arb_fifo_cocotb_dv",
+    "metadata": {
+      "track": "verification",
+      "variant": "repair_debug",
+      "language": "python+cocotb",
+      "module": "stream_arb_fifo",
+      "simulator": "verilator",
+      "verification": "cocotb",
+      "rubric": "tasks/stream_arb_fifo_cocotb_dv/donotaccess/rubric.json"
+    },
+    "agent_config": {
+      "append_setup_output": false
+    }
   }
 ]

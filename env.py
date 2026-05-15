@@ -13,8 +13,8 @@ from hud.tools.coding import BashTool, EditTool, _BashSession
 from hud.tools.types import ContentResult, ToolError
 from mcp.types import ContentBlock
 
-from grader import evaluate_stream_arb_fifo_repair
-from scenario_helpers import setup_stream_arb_fifo_repair, task_workdir
+from grader import evaluate_task
+from scenario_helpers import setup_task, task_workdir
 from task_catalog import TASK_SPECS_BY_ID
 
 
@@ -147,23 +147,37 @@ else:
     env.connect_image(LOCAL_IMAGE, docker_args=["--network", "none"])
 
 
-@env.scenario("stream_arb_fifo_repair")
-async def stream_arb_fifo_repair(
-    task_id: str = "stream_arb_fifo_repair", validate_mode: str | None = None
-):
+async def _run_verilog_task(task_id: str, validate_mode: str | None = None):
     task_spec = TASK_SPECS_BY_ID[task_id]
-    setup_metadata = setup_stream_arb_fifo_repair(validate_mode=validate_mode)
+    setup_metadata = setup_task(task_id, validate_mode=validate_mode)
+    workdir = Path(str(setup_metadata["workdir"]))
+    if workdir.is_dir():
+        os.chdir(workdir)
     prompt = task_spec.prompt
     if task_spec.append_setup_output:
         prompt = f"{prompt}\n\nSetup output:\n{setup_metadata}"
 
     answer = yield prompt
-    evaluation = evaluate_stream_arb_fifo_repair()
+    evaluation = evaluate_task(task_id)
     info = dict(evaluation.info or {})
     info["setup"] = setup_metadata
     info["final_answer"] = None if answer is None else str(answer)
     evaluation.info = info
     yield evaluation
+
+
+@env.scenario("stream_arb_fifo_repair")
+async def stream_arb_fifo_repair(
+    task_id: str = "stream_arb_fifo_repair", validate_mode: str | None = None
+):
+    async for item in _run_verilog_task(task_id=task_id, validate_mode=validate_mode):
+        yield item
+
+
+@env.scenario("verilog_task")
+async def verilog_task(task_id: str, validate_mode: str | None = None):
+    async for item in _run_verilog_task(task_id=task_id, validate_mode=validate_mode):
+        yield item
 
 
 if __name__ == "__main__":

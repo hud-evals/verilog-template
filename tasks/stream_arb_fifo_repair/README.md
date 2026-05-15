@@ -9,6 +9,11 @@ extended from a single input into two arbitrated producer lanes. Fix the
 implementation so it satisfies the specification below and passes the visible
 and hidden checks.
 
+The checked-in RTL is intentionally defective because this is a repair task.
+Before the repair, visible simulation is expected to fail. A correct solution
+should pass `make test`, `make synth`, and `make lint`, while the hidden grader
+also checks corner cases and weighted rubric scoring.
+
 ## Specification
 
 Implement a two-lane ready/valid stream FIFO with one output.

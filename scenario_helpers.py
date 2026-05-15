@@ -5,23 +5,28 @@ from pathlib import Path
 
 
 ROOT_DIR = Path(__file__).resolve().parent
-LOCAL_TASK_DIR = ROOT_DIR / "tasks" / "stream_arb_fifo_repair"
-CONTAINER_WORKDIR = Path("/workdir/stream_arb_fifo_repair")
-CONTAINER_HIDDEN_DIR = Path("/donotaccess/stream_arb_fifo_repair")
+LOCAL_TASK_ROOT = ROOT_DIR / "tasks"
+CONTAINER_WORKDIR_ROOT = Path("/workdir")
+CONTAINER_HIDDEN_ROOT = Path("/donotaccess")
 AGENT_USER = "agent"
 AGENT_GROUP = "agent"
 
 
-def task_workdir() -> Path:
-    return CONTAINER_WORKDIR if CONTAINER_WORKDIR.is_dir() else LOCAL_TASK_DIR
+def task_workdir(task_id: str | None = None) -> Path:
+    if CONTAINER_WORKDIR_ROOT.is_dir():
+        return CONTAINER_WORKDIR_ROOT / task_id if task_id else CONTAINER_WORKDIR_ROOT
+    return LOCAL_TASK_ROOT / task_id if task_id else LOCAL_TASK_ROOT
 
 
-def hidden_dir() -> Path:
-    return CONTAINER_HIDDEN_DIR if CONTAINER_HIDDEN_DIR.is_dir() else LOCAL_TASK_DIR / "donotaccess"
+def hidden_dir(task_id: str) -> Path:
+    candidate = CONTAINER_HIDDEN_ROOT / task_id
+    if candidate.is_dir():
+        return candidate
+    return LOCAL_TASK_ROOT / task_id / "donotaccess"
 
 
 def _make_agent_writable(path: Path) -> None:
-    if not CONTAINER_HIDDEN_DIR.is_dir():
+    if not CONTAINER_HIDDEN_ROOT.is_dir():
         return
 
     for item in [path, *path.rglob("*")]:
@@ -29,15 +34,10 @@ def _make_agent_writable(path: Path) -> None:
         item.chmod(0o755 if item.is_dir() else 0o644)
 
 
-def setup_stream_arb_fifo_repair(validate_mode: str | None = None) -> dict[str, object]:
-    """Reset the agent worktree.
-
-    In the container, `/donotaccess/stream_arb_fifo_repair/baseline` is the immutable
-    source for agent-visible files. Locally, this is intentionally non-destructive
-    unless that baseline directory exists.
-    """
-    workdir = task_workdir()
-    hidden = hidden_dir()
+def setup_task(task_id: str, validate_mode: str | None = None) -> dict[str, object]:
+    """Reset one task worktree from its hidden baseline when available."""
+    workdir = task_workdir(task_id)
+    hidden = hidden_dir(task_id)
     baseline = hidden / "baseline"
 
     if baseline.is_dir():
@@ -45,7 +45,11 @@ def setup_stream_arb_fifo_repair(validate_mode: str | None = None) -> dict[str, 
             shutil.rmtree(workdir)
         shutil.copytree(baseline, workdir)
 
-    if validate_mode == "golden_pass" and baseline.is_dir():
+    if (
+        task_id == "stream_arb_fifo_repair"
+        and validate_mode == "golden_pass"
+        and baseline.is_dir()
+    ):
         shutil.copy2(
             hidden / "stream_arb_fifo_golden.sv",
             workdir / "rtl" / "stream_arb_fifo.sv",
@@ -56,8 +60,13 @@ def setup_stream_arb_fifo_repair(validate_mode: str | None = None) -> dict[str, 
 
     return {
         "success": workdir.is_dir(),
+        "task_id": task_id,
         "workdir": str(workdir),
         "hidden_dir": str(hidden),
         "validate_mode": validate_mode,
         "baseline_reset": baseline.is_dir(),
     }
+
+
+def setup_stream_arb_fifo_repair(validate_mode: str | None = None) -> dict[str, object]:
+    return setup_task("stream_arb_fifo_repair", validate_mode=validate_mode)
