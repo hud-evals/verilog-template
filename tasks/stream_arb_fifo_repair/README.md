@@ -48,7 +48,7 @@ Implement a two-lane ready/valid stream FIFO with one output.
 
 ## Commands
 
-Run the visible smoke test:
+Run the visible test:
 
 ```sh
 make test
@@ -69,10 +69,9 @@ make lint
 Run the hidden reference grader in this repository checkout:
 
 ```sh
-make grade
+python3 donotaccess/grade.py --root .
 ```
 
 In a deployed HUD task, the files under `donotaccess/` are hidden from the
-agent, so `make grade` prints a short unavailable-grader message there. The
-hidden files are present in this repository so vendors can inspect the reference
-task structure.
+agent. The hidden files are present in this repository so vendors can inspect
+the reference task structure.

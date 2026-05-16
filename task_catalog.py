@@ -50,5 +50,23 @@ STREAM_ARB_FIFO_COCOTB_DV = TaskSpec(
     workdir="/workdir/stream_arb_fifo_cocotb_dv",
 )
 
-TASK_SPECS = [STREAM_ARB_FIFO_REPAIR, STREAM_ARB_FIFO_COCOTB_DV]
+STREAM_ARB_FIFO_FORMAL = TaskSpec(
+    task_id="stream_arb_fifo_formal",
+    slug="stream-arb-fifo-formal",
+    prompt=(TASK_ROOT / "stream_arb_fifo_formal" / "prompt.md").read_text(
+        encoding="utf-8"
+    ),
+    track="formal",
+    variant="repair_debug",
+    language="systemverilog-formal",
+    module="stream_arb_fifo",
+    toolchain="symbiyosys+yosys",
+    workdir="/workdir/stream_arb_fifo_formal",
+)
+
+TASK_SPECS = [
+    STREAM_ARB_FIFO_REPAIR,
+    STREAM_ARB_FIFO_COCOTB_DV,
+    STREAM_ARB_FIFO_FORMAL,
+]
 TASK_SPECS_BY_ID = {spec.task_id: spec for spec in TASK_SPECS}

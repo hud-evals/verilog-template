@@ -17,7 +17,7 @@ VISIBLE_TB := dv/visible_tb.sv
 BUILD_DIR := build
 REPORT_DIR := reports
 
-.PHONY: test synth lint grade clean
+.PHONY: test synth lint clean
 
 test:
 	mkdir -p $(BUILD_DIR)
@@ -33,15 +33,6 @@ synth:
 
 lint:
 	$(VERILATOR) --lint-only -Wall -Wno-fatal --top-module stream_arb_fifo $(RTL)
-
-grade:
-	@if [ -f donotaccess/grade.py ]; then \
-		$(PYTHON) donotaccess/grade.py --root .; \
-	else \
-		echo "Hidden grader is not available in the agent workspace."; \
-		echo "Use make test, make synth, and make lint for visible checks."; \
-		exit 2; \
-	fi
 
 clean:
 	rm -rf $(BUILD_DIR) $(REPORT_DIR)

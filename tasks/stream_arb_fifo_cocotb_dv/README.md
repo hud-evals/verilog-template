@@ -8,7 +8,9 @@ The DUT is a correct two-lane ready/valid/yumi stream FIFO wrapper in
 vendored subset of BaseJump STL under
 [`vendor/basejump_stl`](vendor/basejump_stl), using `bsg_fifo_1r1w_small` for
 the storage primitive while keeping task-specific arbitration and exposed FIFO
-semantics in the wrapper. The agent edits the CocoTB testbench in
+semantics in the wrapper. The wrapper exposes `depth_p` entries but instantiates
+the BaseJump FIFO with one spare internal entry so it can support same-cycle
+pop plus push when the exposed FIFO is full. The agent edits the CocoTB testbench in
 [`dv/cocotb/test_stream_arb_fifo.py`](dv/cocotb/test_stream_arb_fifo.py).
 The starter testbench is intentionally weak: it checks reset and one lane-0
 push/pop path, but it does not verify the harder protocol cases. A complete
@@ -63,15 +65,14 @@ Complete `dv/cocotb/test_stream_arb_fifo.py`. A strong solution should include:
 
 ## Commands
 
-Run the visible CocoTB smoke test:
+Run the visible CocoTB test:
 
     make test
 
 Run the hidden reference grader in this repository checkout:
 
-    make grade
+    python3 donotaccess/grade.py --root . --pretty
 
 In a deployed HUD task, the files under `donotaccess/` are hidden from the
-agent, so `make grade` prints a short unavailable-grader message there. The
-hidden files are present in this repository so vendors can inspect the reference
-task structure.
+agent. The hidden files are present in this repository so vendors can inspect
+the reference task structure.

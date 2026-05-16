@@ -10,15 +10,24 @@ from pathlib import Path
 from cocotb_tools.runner import get_runner
 
 
-def read_filelist(path: Path) -> list[Path]:
+def read_filelist(path: Path) -> tuple[list[Path], list[Path]]:
     base = path.parent
     sources: list[Path] = []
+    include_dirs: list[Path] = []
     for raw_line in path.read_text(encoding="utf-8").splitlines():
         line = raw_line.split("#", 1)[0].strip()
         if not line:
             continue
+        if line.startswith("+incdir+"):
+            for include_dir in line[len("+incdir+") :].split("+"):
+                if include_dir:
+                    include_dirs.append((base / include_dir).resolve())
+            continue
+        if line.startswith("-I"):
+            include_dirs.append((base / line[2:].strip()).resolve())
+            continue
         sources.append((base / line).resolve())
-    return sources
+    return sources, include_dirs
 
 
 def configure_tool_environment() -> None:
@@ -49,7 +58,9 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--rtl", required=True, help="Path to stream_arb_fifo.sv")
     parser.add_argument("--tests", required=True, help="Path to CocoTB test module")
-    parser.add_argument("--filelist", default=None, help="Optional Verilog source filelist")
+    parser.add_argument(
+        "--filelist", default=None, help="Optional Verilog source filelist"
+    )
     parser.add_argument(
         "--include-dir",
         action="append",
@@ -76,7 +87,10 @@ def main() -> int:
         coverage_file.unlink()
 
     configure_tool_environment()
-    sources = read_filelist(filelist) if filelist else []
+    sources: list[Path] = []
+    if filelist:
+        sources, filelist_include_dirs = read_filelist(filelist)
+        include_dirs.extend(filelist_include_dirs)
     if rtl not in sources:
         sources.append(rtl)
     runner = get_runner("verilator")

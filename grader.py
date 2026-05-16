@@ -76,7 +76,7 @@ def evaluate_task(
     subscores = _subscores_from_result(result)
     weighted_sum = sum(subscore.weight * subscore.value for subscore in subscores)
     reward = float(result.get("reward", 0.0))
-    if reward < weighted_sum:
+    if reward + 1e-9 < weighted_sum:
         subscores.append(
             SubScore(
                 name="hard_cap_penalty",

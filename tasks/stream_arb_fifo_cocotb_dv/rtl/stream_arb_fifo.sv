@@ -1,5 +1,3 @@
-`include "bsg_defines.sv"
-
 module stream_arb_fifo #(
     parameter int width_p = 8,
     parameter int depth_p = 8,
@@ -39,10 +37,6 @@ module stream_arb_fifo #(
     assign valid_o = fifo_valid_lo;
     assign pop_fire = yumi_i && valid_o;
 
-    // The BaseJump FIFO is intentionally one entry deeper than the exposed FIFO
-    // contract. The wrapper exposes depth_p entries, while the spare internal
-    // entry allows a full-cycle pop plus push without asking the BSG FIFO to
-    // enqueue while internally full.
     assign can_accept = ((count_r < count_width_lp'(depth_p)) || pop_fire) && fifo_ready_lo;
 
     always_comb begin

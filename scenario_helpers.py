@@ -34,6 +34,19 @@ def _make_agent_writable(path: Path) -> None:
         item.chmod(0o755 if item.is_dir() else 0o644)
 
 
+def _clear_container_workdir_except(task_id: str) -> None:
+    if not CONTAINER_HIDDEN_ROOT.is_dir() or not CONTAINER_WORKDIR_ROOT.is_dir():
+        return
+
+    for item in CONTAINER_WORKDIR_ROOT.iterdir():
+        if item.name == task_id:
+            continue
+        if item.is_dir():
+            shutil.rmtree(item)
+        else:
+            item.unlink()
+
+
 def setup_task(task_id: str, validate_mode: str | None = None) -> dict[str, object]:
     """Reset one task worktree from its hidden baseline when available."""
     workdir = task_workdir(task_id)
@@ -41,6 +54,7 @@ def setup_task(task_id: str, validate_mode: str | None = None) -> dict[str, obje
     baseline = hidden / "baseline"
 
     if baseline.is_dir():
+        _clear_container_workdir_except(task_id)
         if workdir.exists():
             shutil.rmtree(workdir)
         shutil.copytree(baseline, workdir)

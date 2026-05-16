@@ -24,7 +24,7 @@ def main() -> int:
         (
             "starter_testbench",
             ROOT / "dv" / "cocotb" / "test_stream_arb_fifo.py",
-            0.407143,
+            0.25,
         ),
         (
             "reference_solution",

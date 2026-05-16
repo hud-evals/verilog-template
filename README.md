@@ -5,42 +5,39 @@ machine and available on `PATH`.
 
 ## Reference Tasks
 
-The first reference task is [`tasks/stream_arb_fifo_repair`](tasks/stream_arb_fifo_repair).
-It implements a two-lane stream FIFO repair example:
+Design track: [`tasks/stream_arb_fifo_repair`](tasks/stream_arb_fifo_repair).
+This is a repair/debug task where the agent fixes a two-lane stream
+FIFO RTL implementation, with grading from hidden Verilator simulation, Yosys
+synthesis and latch detection, Verilator lint, and a weighted
+functional/synthesis/lint rubric.
 
-- Design track
-- Repair/debug variant
-- Verilator hidden simulation
-- Yosys synthesis and latch detection
-- Verilator lint
-- Weighted functional/synthesis/lint rubric
+Verification track: [`tasks/stream_arb_fifo_cocotb_dv`](tasks/stream_arb_fifo_cocotb_dv).
+The DUT wrapper uses a vendored BaseJump STL FIFO as its storage primitive,
+while the agent edits a CocoTB Python testbench that must pass on the golden
+DUT, catch hidden mutant DUTs, hit coverage targets, and satisfy the weighted
+hygiene rubric.
 
-The second reference task is
-[`tasks/stream_arb_fifo_cocotb_dv`](tasks/stream_arb_fifo_cocotb_dv). It reuses
-the same FIFO domain with a BaseJump-backed DUT wrapper, and evaluates the
-Verification track:
-
-- Verification track
-- Repair/debug variant
-- Agent edits a CocoTB Python testbench
-- DUT wrapper composes a vendored subset of BaseJump STL
-- Golden DUT plus hidden mutant DUTs
-- Weighted golden-pass / mutant-kill / coverage / hygiene rubric
+Formal track: [`tasks/stream_arb_fifo_formal`](tasks/stream_arb_fifo_formal).
+This task reuses the same BaseJump-backed FIFO wrapper pattern, but the agent
+edits [Yosys-supported SystemVerilog](https://yosyshq.readthedocs.io/projects/sby/en/latest/verific.html) formal checks. The grader runs bounded
+SymbiYosys/Yosys proofs on the golden DUT, hidden mutant DUTs, and cover
+scenarios, then applies a weighted golden-pass/mutant-kill/cover/hygiene
+rubric.
 
 The deployed image includes the Python DV stack: `cocotb`, `cocotb-bus`,
-`cocotb-coverage`, `pyuvm`, and `hypothesis`.
+`cocotb-coverage`, `pyuvm`, and `hypothesis`. Formal tasks require `sby`,
+Yosys, and an SMT solver such as Z3.
 
-The BaseJump-backed DV task vendors the minimum required files under
-`tasks/stream_arb_fifo_cocotb_dv/vendor/basejump_stl`. Runtime tasks do not
-fetch third-party HDL libraries from the internet.
+The BaseJump-backed tasks vendor the minimum required files under their local
+`vendor/basejump_stl` directories. Runtime tasks do not fetch third-party HDL
+libraries from the internet.
 
 Third-party HDL notices are listed in
 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). The vendored BaseJump STL
-subset is licensed under the Solderpad Hardware License, Version 0.51, with the
-upstream license preserved at
-[`tasks/stream_arb_fifo_cocotb_dv/vendor/basejump_stl/LICENSE`](tasks/stream_arb_fifo_cocotb_dv/vendor/basejump_stl/LICENSE).
+subsets are licensed under the Solderpad Hardware License, Version 0.51, with
+the upstream license preserved in each task's `vendor/basejump_stl/LICENSE`.
 
-Run the calibration matrix:
+Run the Design-track grader checks:
 
 ```sh
 cd tasks/stream_arb_fifo_repair
@@ -55,7 +52,7 @@ golden_reference: reward=1.000
 functional_fixed_latch_remaining: reward=0.700
 ```
 
-Run the CocoTB DV calibration matrix:
+Run the CocoTB DV grader checks:
 
 ```sh
 cd tasks/stream_arb_fifo_cocotb_dv
@@ -65,7 +62,21 @@ uv run python scripts/check_calibration.py
 Expected scores:
 
 ```text
-starter_testbench: reward=0.407143
+starter_testbench: reward=0.250000
+reference_solution: reward=1.000000
+```
+
+Run the Formal-track grader checks:
+
+```sh
+cd tasks/stream_arb_fifo_formal
+python3 scripts/check_calibration.py
+```
+
+Expected scores:
+
+```text
+starter_properties: reward=0.350000
 reference_solution: reward=1.000000
 ```
 
@@ -85,9 +96,12 @@ Build the example container layout:
 docker build -t verilog-template:stream-fifo .
 ```
 
-The container copies agent-facing files to `/workdir/stream_arb_fifo_repair`, hidden
-grader files to `/donotaccess/stream_arb_fifo_repair`, and starts a native HUD v5
-environment with only `bash` and `edit` registered as agent tools.
+The container stores hidden grader files and task baselines under root-owned
+`/donotaccess/<task_id>`. At scenario setup time, only the selected task's
+agent-facing files are copied into `/workdir/<task_id>`. Human-facing README
+files and local calibration scripts are not copied into the agent worktree; task
+requirements are delivered through the HUD prompt. The native HUD v5 environment
+exposes only `bash` and `edit` as agent tools.
 
 Local HUD wrapper checks:
 
@@ -103,10 +117,10 @@ The tool list should be exactly:
 ['bash', 'edit']
 ```
 
-## macOS Toolchain Setup
+## Local Toolchain Setup
 
-Use OSS CAD Suite for local macOS development. It includes the tools normally
-needed for Verilog/SystemVerilog labs and FPGA workflows, including:
+Use OSS CAD Suite for local macOS or Linux development. It includes the tools
+normally needed for Verilog/SystemVerilog labs and FPGA workflows, including:
 
 - `verilator`
 - `iverilog`
@@ -115,22 +129,48 @@ needed for Verilog/SystemVerilog labs and FPGA workflows, including:
 - `nextpnr`
 - `iceprog` / Project IceStorm tools
 
-Download the latest macOS archive from:
+Download an archive matching your OS from the latest releases page:
 
-https://github.com/YosysHQ/oss-cad-suite-build/releases
+https://github.com/YosysHQ/oss-cad-suite-build/releases/latest
 
-Choose the archive for your Mac:
-
-- Apple Silicon: `darwin-arm64`
-- Intel: `darwin-x64`
-
-Then extract it and add its `bin` directory to your shell path:
+Choose the matching archive for your machine and extract it to a location of
+your choice. The examples below assume it was extracted to
+`$HOME/oss-cad-suite`:
 
 ```sh
-tar -xzf oss-cad-suite-*.tgz
-xattr -dr com.apple.quarantine oss-cad-suite
+tar -xzf oss-cad-suite-*.tgz -C "$HOME"
+```
+
+On macOS, if execution is blocked by quarantine, clear the downloaded archive's
+quarantine attribute before extraction, or run `./activate` once inside the
+extracted `oss-cad-suite` directory:
+
+```sh
+xattr -d com.apple.quarantine oss-cad-suite-*.tgz
+cd "$HOME/oss-cad-suite" && ./activate
+```
+
+For Linux and macOS, either add the `bin` directory to your shell startup file
+or source the provided environment script. On macOS the default shell is usually
+`zsh`:
+
+```sh
 echo 'export PATH="$HOME/oss-cad-suite/bin:$PATH"' >> ~/.zshrc
 source ~/.zshrc
+```
+
+On Linux, use the startup file for your shell. For a typical Bash setup:
+
+```sh
+echo 'export PATH="$HOME/oss-cad-suite/bin:$PATH"' >> ~/.bashrc
+source ~/.bashrc
+```
+
+Alternatively, activate the full OSS CAD Suite environment for the current
+shell:
+
+```sh
+source "$HOME/oss-cad-suite/environment"
 ```
 
 If you extracted it somewhere other than `$HOME/oss-cad-suite`, use that path

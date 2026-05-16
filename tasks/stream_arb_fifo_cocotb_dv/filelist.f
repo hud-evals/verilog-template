@@ -1,3 +1,4 @@
++incdir+vendor/basejump_stl/bsg_misc
 vendor/basejump_stl/bsg_misc/bsg_circular_ptr.sv
 vendor/basejump_stl/bsg_mem/bsg_mem_1r1w_synth.sv
 vendor/basejump_stl/bsg_mem/bsg_mem_1r1w.sv

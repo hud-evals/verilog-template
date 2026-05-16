@@ -79,6 +79,8 @@ def vendor_filelist(root: Path, work: Path) -> Path | None:
         line = raw_line.split("#", 1)[0].strip()
         if not line:
             continue
+        if line.startswith("+incdir+") or line.startswith("-I"):
+            continue
         source = (root / line).resolve()
         if source.name == "stream_arb_fifo.sv":
             continue
@@ -153,7 +155,7 @@ def hygiene_score(testbench: Path) -> dict[str, object]:
             suspicious.append(pattern)
     has_cocotb_test = "@cocotb.test" in text
     uses_clock_edges = "RisingEdge" in text or "FallingEdge" in text
-    uses_coverage_helper = "mark_coverage" in text
+    uses_coverage_helper = len(re.findall(r"\bmark_coverage\s*\(", text)) > 1
     score = 1.0 if not suspicious and has_cocotb_test and uses_clock_edges and uses_coverage_helper else 0.0
     return {
         "score": score,

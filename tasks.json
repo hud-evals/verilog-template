@@ -34,5 +34,22 @@
     "agent_config": {
       "append_setup_output": false
     }
+  },
+  {
+    "id": "stream_arb_fifo_formal",
+    "slug": "stream-arb-fifo-formal",
+    "prompt_file": "tasks/stream_arb_fifo_formal/prompt.md",
+    "workdir": "/workdir/stream_arb_fifo_formal",
+    "metadata": {
+      "track": "formal",
+      "variant": "repair_debug",
+      "language": "systemverilog-formal",
+      "module": "stream_arb_fifo",
+      "formal": "symbiyosys+yosys",
+      "rubric": "tasks/stream_arb_fifo_formal/donotaccess/rubric.json"
+    },
+    "agent_config": {
+      "append_setup_output": false
+    }
   }
 ]
