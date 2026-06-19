@@ -1,13 +1,14 @@
 [project]
 name = "verilog-template"
 version = "0.1.0"
-description = "HUD v5 reference environment for Verilog/SystemVerilog tasks"
+description = "HUD v6 chip-design environment (Verilog/SystemVerilog: repair, cocotb DV, formal)"
 requires-python = ">=3.11,<3.13"
 dependencies = [
     "cocotb==2.0.1",
     "cocotb-bus==0.3.0",
     "cocotb-coverage==2.0",
-    "hud-python==0.5.41",
+    # hud v6 SDK, pinned to the validated commit.
+    "hud-python[agents] @ git+https://github.com/hud-evals/hud-python.git@b72a9444310e7bd5a3828cb631b27aaa2817b475",
     "hypothesis==6.152.7",
     "pydantic>=2.0.0",
     "pyuvm==4.0.1",
@@ -17,8 +18,9 @@ dependencies = [
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
-[tool.hud]
-image = "verilog-template:latest"
+# hatchling rejects the git/URL (direct reference) dep without this.
+[tool.hatch.metadata]
+allow-direct-references = true
 
 [tool.hatch.build.targets.wheel]
 only-include = [

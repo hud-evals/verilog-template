@@ -1,4 +1,4 @@
-from __future__ import annotations
+"""Per-track TaskSpec catalog."""
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,8 +18,6 @@ class TaskSpec:
     language: str
     module: str
     toolchain: str
-    workdir: str
-    append_setup_output: bool = False
 
 
 STREAM_ARB_FIFO_REPAIR = TaskSpec(
@@ -33,7 +31,6 @@ STREAM_ARB_FIFO_REPAIR = TaskSpec(
     language="systemverilog",
     module="stream_arb_fifo",
     toolchain="verilator+yosys",
-    workdir="/workdir/stream_arb_fifo_repair",
 )
 
 STREAM_ARB_FIFO_COCOTB_DV = TaskSpec(
@@ -47,7 +44,6 @@ STREAM_ARB_FIFO_COCOTB_DV = TaskSpec(
     language="python+cocotb",
     module="stream_arb_fifo",
     toolchain="cocotb+verilator",
-    workdir="/workdir/stream_arb_fifo_cocotb_dv",
 )
 
 STREAM_ARB_FIFO_FORMAL = TaskSpec(
@@ -61,7 +57,6 @@ STREAM_ARB_FIFO_FORMAL = TaskSpec(
     language="systemverilog-formal",
     module="stream_arb_fifo",
     toolchain="symbiyosys+yosys",
-    workdir="/workdir/stream_arb_fifo_formal",
 )
 
 TASK_SPECS = [

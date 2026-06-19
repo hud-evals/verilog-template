@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-from __future__ import annotations
 
 import argparse
 import json
 import os
 import platform
+import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -12,6 +13,64 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
+
+# Privilege-drop prefix for executing AGENT-AUTHORED logic (the formal props, driven via the
+# trusted hidden runner). In the deployed image the grader runs as root with the answer key
+# at /donotaccess (root:700); dropping to uid 1000 (`agent`) means the props/sby cannot read
+# the golden/mutants/rubric. Locally (non-root dev) this is a no-op.
+_drop = (
+    ["setpriv", "--reuid", "1000", "--regid", "1000", "--clear-groups", "--"]
+    if (hasattr(os, "geteuid") and os.geteuid() == 0)
+    else []
+)
+
+
+def _chown_tree_to_agent(path: Path) -> None:
+    """chown a staged work tree to uid/gid 1000 so the dropped subprocess can use it
+    (image/root only; no-op locally)."""
+    if not (hasattr(os, "geteuid") and os.geteuid() == 0):
+        return
+    for item in [path, *path.rglob("*")]:
+        try:
+            os.chown(item, 1000, 1000)
+        except (PermissionError, FileNotFoundError, NotADirectoryError):
+            pass
+
+
+def _run_failclosed(
+    args: list[str], *, cwd: Path, env: dict[str, str], timeout: int
+) -> subprocess.CompletedProcess[str]:
+    """Fail-closed runner for agent-driven code: a timeout SIGKILLs the whole process group
+    (start_new_session=True) and returns a non-zero CompletedProcess rather than letting
+    TimeoutExpired propagate out of grade(). A hung/timed-out proof scores as not-passed
+    (reward 0) and leaves no orphaned sby/yosys/z3 children."""
+    proc = subprocess.Popen(
+        args,
+        cwd=cwd,
+        env=env,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        start_new_session=True,
+    )
+    try:
+        stdout, _ = proc.communicate(timeout=timeout)
+        return subprocess.CompletedProcess(args, proc.returncode, stdout, None)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+        try:
+            stdout, _ = proc.communicate(timeout=15)
+        except subprocess.TimeoutExpired:
+            stdout = ""
+        return subprocess.CompletedProcess(
+            args,
+            proc.returncode if proc.returncode is not None else -signal.SIGKILL,
+            (stdout or "") + f"\n[grader] timed out after {timeout}s; process group killed\n",
+            None,
+        )
 MUTANTS = [
     "stream_arb_fifo_lane1_starved.sv",
     "stream_arb_fifo_no_full_pop_push.sv",
@@ -26,6 +85,11 @@ def tool_env() -> dict[str, str]:
     env.pop("LC_ALL", None)
     env["LANG"] = "en_US.UTF-8"
     env["LC_CTYPE"] = "en_US.UTF-8"
+    # When the grader is root (deployed image), subprocesses are dropped to uid 1000; give
+    # them an accessible HOME so child Path.home() lookups don't hit /root (mode 700 -> the
+    # dropped child would PermissionError statting /root/...). No-op locally (non-root).
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        env["HOME"] = "/home/agent"
     if platform.system() == "Darwin":
         path_parts = []
         for candidate in [
@@ -44,6 +108,7 @@ def tool_env() -> dict[str, str]:
 
 def run_formal(
     root: Path,
+    hidden_root: Path,
     rtl: Path,
     props: Path,
     label: str,
@@ -51,27 +116,38 @@ def run_formal(
     timeout: int = 180,
 ) -> dict[str, object]:
     with tempfile.TemporaryDirectory(prefix=f"stream-arb-formal-{label}-") as td:
-        build_dir = Path(td) / "build"
-        result = subprocess.run(
+        work = Path(td)
+        build_dir = work / "build"
+        # The DUT under proof (golden/mutant) lives in /donotaccess (root:700), and the
+        # trusted hidden runner does too: both are unreadable by uid 1000. Stage agent-
+        # readable copies into the temp dir so the dropped sby process can read them. The
+        # props + vendor/filelist come from `root` (the workspace, agent-readable).
+        runner = work / "run_formal_hidden.py"
+        rtl_copy = work / "dut.sv"
+        shutil.copy2(hidden_root / "run_formal_hidden.py", runner)
+        shutil.copy2(rtl, rtl_copy)
+        _chown_tree_to_agent(work)
+        # Invoke the TRUSTED hidden runner (never the agent-editable scripts/run_formal.py),
+        # uid-dropped to 1000. --root supplies filelist.f/vendor from the workspace.
+        result = _run_failclosed(
             [
+                *_drop,
                 sys.executable,
-                str(root / "scripts" / "run_formal.py"),
+                str(runner),
+                "--root",
+                str(root),
                 "--mode",
                 mode,
                 "--rtl",
-                str(rtl),
+                str(rtl_copy),
                 "--props",
                 str(props),
                 "--build-dir",
                 str(build_dir),
             ],
-            cwd=root,
+            cwd=work,
             env=tool_env(),
-            text=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
             timeout=timeout,
-            check=False,
         )
         return {
             "label": label,
@@ -124,10 +200,10 @@ def grade(
     props = props_override or root / "formal" / "stream_arb_fifo_props.sv"
     golden_rtl = rtl_override or hidden_root / "stream_arb_fifo_golden.sv"
 
-    golden = run_formal(root, golden_rtl, props, "golden", "prove")
+    golden = run_formal(root, hidden_root, golden_rtl, props, "golden", "prove")
     golden_raw = 1.0 if golden["passed"] else 0.0
 
-    cover = run_formal(root, golden_rtl, props, "golden-cover", "cover")
+    cover = run_formal(root, hidden_root, golden_rtl, props, "golden-cover", "cover")
     cover_raw = 1.0 if cover["passed"] else 0.0
 
     mutant_results = []
@@ -136,6 +212,7 @@ def grade(
         for mutant_name in MUTANTS:
             mutant_result = run_formal(
                 root,
+                hidden_root,
                 hidden_root / "mutants" / mutant_name,
                 props,
                 mutant_name.removesuffix(".sv"),

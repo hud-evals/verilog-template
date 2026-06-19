@@ -1,12 +1,10 @@
 #!/usr/bin/env python3
-from __future__ import annotations
 
 import argparse
 import os
 import platform
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 
 
