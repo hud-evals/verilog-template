@@ -9,7 +9,7 @@ ENV LC_CTYPE=en_US.UTF-8
 ENV WORKSPACE_ROOT=/workdir
 ENV HIDDEN_ROOT=/donotaccess
 
-# EDA toolchain + git (to fetch the hud v6 SDK) + util-linux (setpriv, for the uid wall).
+# EDA toolchain + git (clones SymbiYosys below) + util-linux (setpriv, for the uid wall).
 # NOTE: bubblewrap is intentionally NOT installed: it needs unprivileged user namespaces
 # that containers don't grant, so the v6 Workspace would wrap every command in a failing
 # bwrap call. The agent shell is instead uid-dropped to `agent` via setpriv (env.py).
