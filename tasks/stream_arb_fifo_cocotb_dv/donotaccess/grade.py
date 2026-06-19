@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-from __future__ import annotations
 
 import argparse
 import json
@@ -7,6 +6,7 @@ import os
 import platform
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -14,6 +14,28 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
+
+# Privilege-drop prefix for executing AGENT-AUTHORED code (the cocotb testbench). In the
+# deployed image the grader runs as root and the hidden answer key lives at /donotaccess
+# (root:700); dropping to uid 1000 (`agent`) means agent code the grader executes cannot
+# read the golden/mutants/rubric. Locally (non-root dev), this is a no-op.
+_drop = (
+    ["setpriv", "--reuid", "1000", "--regid", "1000", "--clear-groups", "--"]
+    if (hasattr(os, "geteuid") and os.geteuid() == 0)
+    else []
+)
+
+
+def _chown_tree_to_agent(path: Path) -> None:
+    """chown a staged work tree to uid/gid 1000 so the dropped subprocess can use it
+    (image/root only; no-op locally)."""
+    if not (hasattr(os, "geteuid") and os.geteuid() == 0):
+        return
+    for item in [path, *path.rglob("*")]:
+        try:
+            os.chown(item, 1000, 1000)
+        except (PermissionError, FileNotFoundError, NotADirectoryError):
+            pass
 REQUIRED_COVERAGE = [
     "reset",
     "lane0_basic",
@@ -32,11 +54,16 @@ MUTANTS = [
 ]
 
 
-def tool_env(extra: dict[str, str] | None = None) -> dict[str, str]:
+def tool_env() -> dict[str, str]:
     env = os.environ.copy()
     env.pop("LC_ALL", None)
     env["LANG"] = "en_US.UTF-8"
     env["LC_CTYPE"] = "en_US.UTF-8"
+    # When the grader is root (deployed image), subprocesses are dropped to uid 1000; give
+    # them an accessible HOME so child Path.home() lookups don't hit /root (mode 700 -> the
+    # dropped child would PermissionError statting /root/...). No-op locally (non-root).
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        env["HOME"] = "/home/agent"
     if platform.system() == "Darwin":
         path_parts = []
         for candidate in [
@@ -52,22 +79,41 @@ def tool_env(extra: dict[str, str] | None = None) -> dict[str, str]:
         env["RANLIB"] = "/usr/bin/ranlib"
     elif (Path.home() / "utils" / "oss-cad-suite" / "bin").is_dir():
         env["PATH"] = f"{Path.home() / 'utils' / 'oss-cad-suite' / 'bin'}:{env.get('PATH', '')}"
-    if extra:
-        env.update(extra)
     return env
 
 
 def run(args: list[str], *, cwd: Path, timeout: int = 120) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
+    """Fail-closed runner for agent-authored code: a timeout SIGKILLs the whole process
+    group (start_new_session=True) and returns a non-zero CompletedProcess rather than
+    letting TimeoutExpired propagate out of grade(). A hung/timed-out grader therefore
+    scores as not-passed (reward 0) and leaves no orphaned verilator/cocotb children."""
+    proc = subprocess.Popen(
         args,
         cwd=cwd,
         env=tool_env(),
         text=True,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
-        timeout=timeout,
-        check=False,
+        start_new_session=True,
     )
+    try:
+        stdout, _ = proc.communicate(timeout=timeout)
+        return subprocess.CompletedProcess(args, proc.returncode, stdout, None)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+        try:
+            stdout, _ = proc.communicate(timeout=15)
+        except subprocess.TimeoutExpired:
+            stdout = ""
+        return subprocess.CompletedProcess(
+            args,
+            proc.returncode if proc.returncode is not None else -signal.SIGKILL,
+            (stdout or "") + f"\n[grader] timed out after {timeout}s; process group killed\n",
+            None,
+        )
 
 
 def vendor_filelist(root: Path, work: Path) -> Path | None:
@@ -105,10 +151,19 @@ def run_cocotb(root: Path, hidden_root: Path, rtl: Path, tests: Path, label: str
         shutil.copy2(tests, test_dir / "test_stream_arb_fifo.py")
         coverage = work / "coverage.json"
         results = work / "results.xml"
-        runner = hidden_root / "run_cocotb_hidden.py"
+        # The trusted hidden runner lives in /donotaccess (root:700) which uid 1000 cannot
+        # read; stage a copy into the work dir so the dropped interpreter can load it. The
+        # runner is grader-authored (trusted), only the testbench it imports is agent code.
+        runner = work / "run_cocotb_hidden.py"
+        shutil.copy2(hidden_root / "run_cocotb_hidden.py", runner)
         filelist = vendor_filelist(root, work)
+        # Hand the staged work dir to uid 1000 so the dropped subprocess can read the DUT
+        # copy + runner and write build/coverage/results, while still being walled out of
+        # /donotaccess (so a testbench that tries to read the golden has no oracle).
+        _chown_tree_to_agent(work)
         result = run(
             [
+                *_drop,
                 sys.executable,
                 str(runner),
                 "--rtl",

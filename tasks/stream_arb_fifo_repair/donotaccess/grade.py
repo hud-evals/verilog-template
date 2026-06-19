@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-from __future__ import annotations
 
 import argparse
 import json
@@ -7,8 +6,8 @@ import os
 import platform
 import re
 import shutil
+import signal
 import subprocess
-import sys
 import tempfile
 from pathlib import Path
 
@@ -16,12 +15,40 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SCENARIO_RE = re.compile(r"^SCENARIO\s+(?P<name>\S+)\s+(?P<status>PASS|FAIL)")
 
+# Privilege-drop prefix for executing AGENT-AUTHORED code. The repair sim is compiled from
+# the agent's RTL, so a malicious $fopen/$readmemh/$system in that RTL runs when the sim
+# executes. In the deployed image the grader runs as root with the answer key at
+# /donotaccess (root:700); dropping the sim to uid 1000 (`agent`) walls it out of the key.
+# Locally (non-root dev) this is a no-op. (The verilator/yosys COMPILE stays as root.)
+_drop = (
+    ["setpriv", "--reuid", "1000", "--regid", "1000", "--clear-groups", "--"]
+    if (hasattr(os, "geteuid") and os.geteuid() == 0)
+    else []
+)
+
+
+def _chown_tree_to_agent(path: Path) -> None:
+    """chown a staged work tree to uid/gid 1000 so the dropped sim can read/run it
+    (image/root only; no-op locally)."""
+    if not (hasattr(os, "geteuid") and os.geteuid() == 0):
+        return
+    for item in [path, *path.rglob("*")]:
+        try:
+            os.chown(item, 1000, 1000)
+        except (PermissionError, FileNotFoundError, NotADirectoryError):
+            pass
+
 
 def tool_env() -> dict[str, str]:
     env = os.environ.copy()
     env.pop("LC_ALL", None)
     env["LANG"] = "en_US.UTF-8"
     env["LC_CTYPE"] = "en_US.UTF-8"
+    # When the grader is root (deployed image), the sim is dropped to uid 1000; give it an
+    # accessible HOME so child Path.home() lookups don't hit /root (mode 700 -> the dropped
+    # child would PermissionError statting /root/...). No-op locally (non-root).
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        env["HOME"] = "/home/agent"
 
     if platform.system() == "Darwin":
         path_parts = []
@@ -49,16 +76,37 @@ def run(
     cwd: Path,
     timeout: int = 60,
 ) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
+    """Fail-closed runner: a timeout SIGKILLs the whole process group
+    (start_new_session=True) and returns a non-zero CompletedProcess rather than letting
+    TimeoutExpired propagate out of grade(). A hung compile/sim therefore scores as
+    not-passed (reward 0) and leaves no orphaned verilator/sim children."""
+    proc = subprocess.Popen(
         args,
         cwd=cwd,
         env=tool_env(),
         text=True,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
-        timeout=timeout,
-        check=False,
+        start_new_session=True,
     )
+    try:
+        stdout, _ = proc.communicate(timeout=timeout)
+        return subprocess.CompletedProcess(args, proc.returncode, stdout, None)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+        try:
+            stdout, _ = proc.communicate(timeout=15)
+        except subprocess.TimeoutExpired:
+            stdout = ""
+        return subprocess.CompletedProcess(
+            args,
+            proc.returncode if proc.returncode is not None else -signal.SIGKILL,
+            (stdout or "") + f"\n[grader] timed out after {timeout}s; process group killed\n",
+            None,
+        )
 
 
 def count_cells(json_path: Path, cell_type: str | None = None) -> int:
@@ -106,7 +154,15 @@ def functional_score(rtl: Path, hidden_tb: Path) -> dict[str, object]:
                 "log": compile_result.stdout,
             }
 
-        sim_result = run([str(work / "obj_hidden" / "sim_hidden")], cwd=work, timeout=30)
+        # The hidden testbench is now compiled into the sim binary; its SOURCE must not
+        # remain readable by the uid-1000 sim process (it would otherwise leak the expected
+        # behaviour / scenario oracle). Delete the staged copy before dropping privileges.
+        tb_copy.unlink(missing_ok=True)
+        # Hand the work dir (sim binary + RTL copy) to uid 1000 so the dropped sim can run;
+        # malicious $fopen/$readmemh/$system in the agent RTL then can't read /donotaccess.
+        _chown_tree_to_agent(work)
+        sim = work / "obj_hidden" / "sim_hidden"
+        sim_result = run([*_drop, str(sim)], cwd=work, timeout=30)
         scenario_status: dict[str, str] = {}
         for line in sim_result.stdout.splitlines():
             match = SCENARIO_RE.match(line.strip())

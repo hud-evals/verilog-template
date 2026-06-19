@@ -1,32 +1,13 @@
-from __future__ import annotations
+"""Hand-built EvaluationResult that preserves the hidden grader's hard cap."""
 
 import importlib.util
 from pathlib import Path
 from typing import Any
 
-from hud.tools.types import EvaluationResult, SubScore
+from hud.graders import EvaluationResult, SubScore  # v6 home (was hud.tools.types)
 
+from scenario_helpers import WORKSPACE_ROOT, hidden_dir as _hidden_dir
 from task_catalog import TASK_SPECS_BY_ID
-
-
-ROOT_DIR = Path(__file__).resolve().parent
-LOCAL_TASK_ROOT = ROOT_DIR / "tasks"
-CONTAINER_WORKDIR_ROOT = Path("/workdir")
-CONTAINER_HIDDEN_ROOT = Path("/donotaccess")
-
-
-def _default_workdir(task_id: str) -> Path:
-    candidate = CONTAINER_WORKDIR_ROOT / task_id
-    if candidate.is_dir():
-        return candidate
-    return LOCAL_TASK_ROOT / task_id
-
-
-def _default_hidden_dir(task_id: str) -> Path:
-    candidate = CONTAINER_HIDDEN_ROOT / task_id
-    if candidate.is_dir():
-        return candidate
-    return LOCAL_TASK_ROOT / task_id / "donotaccess"
 
 
 def _load_grade_module(task_id: str, hidden_dir: Path):
@@ -57,22 +38,41 @@ def _subscores_from_result(result: dict[str, Any]) -> list[SubScore]:
     return subscores
 
 
-def evaluate_task(
-    task_id: str,
-    workdir: Path | None = None,
-    hidden_dir: Path | None = None,
-    rtl_override: Path | None = None,
-) -> EvaluationResult:
+def evaluate_task(task_id: str) -> EvaluationResult:
     task_spec = TASK_SPECS_BY_ID[task_id]
-    workdir = workdir or _default_workdir(task_id)
-    hidden_dir = hidden_dir or _default_hidden_dir(task_id)
+    workdir = WORKSPACE_ROOT
+    hidden_dir = _hidden_dir(task_id)
     grade_mod = _load_grade_module(task_id, hidden_dir)
-    result: dict[str, Any] = grade_mod.grade(
-        workdir,
-        rtl_override=rtl_override,
-        hidden_root=hidden_dir,
-    )
+    try:
+        result: dict[str, Any] = grade_mod.grade(
+            workdir,
+            rtl_override=None,
+            hidden_root=hidden_dir,
+        )
+    except Exception as exc:  # noqa: BLE001 - fail closed; never error the episode
+        # A missing/renamed editable file or any grader crash must score 0, not raise out
+        # and error the rollout: an agent WILL delete the target file, and that should be a
+        # 0, not a failed run. (Reproduced: missing props -> FileNotFoundError -> episode error.)
+        return EvaluationResult(
+            reward=0.0,
+            done=True,
+            content=f"{task_id}: submission could not be graded ({type(exc).__name__}: {exc})",
+            info={
+                "task_id": task_id,
+                "module": task_spec.module,
+                "track": task_spec.track,
+                "hard_caps": ["grader_error"],
+                "error": f"{type(exc).__name__}: {exc}",
+                "workdir": str(workdir),
+                "hidden_dir": str(hidden_dir),
+            },
+            subscores=[],
+        )
 
+    # Build EvaluationResult by hand: do NOT route through hud.graders.combine(),
+    # which renormalizes positive weights and would erase the grader's hard cap
+    # (functional==0 -> reward forced to 0). The negative-weight hard_cap_penalty subscore
+    # reconciles the displayed subscores to the capped reward.
     subscores = _subscores_from_result(result)
     weighted_sum = sum(subscore.weight * subscore.value for subscore in subscores)
     reward = float(result.get("reward", 0.0))
@@ -99,17 +99,4 @@ def evaluate_task(
             "hidden_dir": str(hidden_dir),
         },
         subscores=subscores,
-    )
-
-
-def evaluate_stream_arb_fifo_repair(
-    workdir: Path | None = None,
-    hidden_dir: Path | None = None,
-    rtl_override: Path | None = None,
-) -> EvaluationResult:
-    return evaluate_task(
-        "stream_arb_fifo_repair",
-        workdir=workdir,
-        hidden_dir=hidden_dir,
-        rtl_override=rtl_override,
     )
