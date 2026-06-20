@@ -7,7 +7,7 @@ dependencies = [
     "cocotb==2.0.1",
     "cocotb-bus==0.3.0",
     "cocotb-coverage==2.0",
-    "hud-python[agents]>=0.6.0",
+    "hud-python[agents]>=0.6.5",
     "hypothesis==6.152.7",
     "pydantic>=2.0.0",
     "pyuvm==4.0.1",
